@@ -28,6 +28,66 @@ from app.api.schemas import (
 )
 from app.core.exceptions import NotFoundError, ForbiddenError
 
+def _validate_skill_schema_json(schema_json: str) -> None:
+    """Validate that the skill schema JSON is valid and has correct structure if present.
+    
+    The schema must be valid JSON. If it contains a "test_cases" key, the structure
+    must have test_cases array with objects containing "input", "expected_output", 
+    and "evaluation_type" fields.
+    """
+    import json
+    try:
+        schema = json.loads(schema_json)
+    except (json.JSONDecodeError, ValueError) as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Skill schema is not valid JSON: {e}"
+        )
+    
+    if not isinstance(schema, dict):
+        raise HTTPException(
+            status_code=422,
+            detail="Skill schema must be a JSON object"
+        )
+    
+    # Validate test_cases structure if present
+    test_cases = schema.get("test_cases")
+    if test_cases is not None:
+        if not isinstance(test_cases, list):
+            raise HTTPException(
+                status_code=422,
+                detail="Skill schema 'test_cases' must be an array"
+            )
+        
+        for i, tc in enumerate(test_cases):
+            if not isinstance(tc, dict):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Test case at index {i} must be an object"
+                )
+            if "input" not in tc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Test case at index {i} must contain 'input' field"
+                )
+            if "expected_output" not in tc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Test case at index {i} must contain 'expected_output' field"
+                )
+            if "evaluation_type" not in tc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Test case at index {i} must contain 'evaluation_type' field"
+                )
+            if tc["evaluation_type"] not in ("exact_match", "regex", "similarity"):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Test case at index {i} has invalid evaluation_type: {tc['evaluation_type']}"
+                )
+
+
+
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
@@ -81,16 +141,9 @@ async def create_skill_endpoint(
     user_id: str = Depends(require_role(["admin", "operator"])),
     request: Request = None,
 ) -> SkillResponse:
-    # Validate skill schema is valid JSON
+    # Validate skill schema is valid JSON and has correct structure
     if skill_data.json_schema:
-        try:
-            import json
-            json.loads(skill_data.json_schema)
-        except (json.JSONDecodeError, ValueError) as e:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Skill schema is not valid JSON: {e}"
-            )
+        _validate_skill_schema_json(skill_data.json_schema)
     
     skill = await create_skill(db, skill_data)
     await log_audit(db, user_id, "create", "skill", str(skill.id), {"name": skill.name}, request)
@@ -107,14 +160,7 @@ async def update_skill_endpoint(
 ) -> SkillResponse:
     # Validate skill schema if being updated
     if skill_data.json_schema is not None:
-        try:
-            import json
-            json.loads(skill_data.json_schema)
-        except (json.JSONDecodeError, ValueError) as e:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Skill schema is not valid JSON: {e}"
-            )
+        _validate_skill_schema_json(skill_data.json_schema)
     
     skill = await update_skill(db, skill_id, skill_data)
     await log_audit(db, user_id, "update", "skill", str(skill_id), skill_data.model_dump(exclude_unset=True), request)
