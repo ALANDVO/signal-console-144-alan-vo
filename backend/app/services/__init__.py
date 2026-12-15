@@ -12,6 +12,24 @@ from app.services.evaluation_runner import EvaluationRunner, run_evaluation_back
 
 
 async def create_skill(session: AsyncSession, skill_data: SkillCreate) -> Skill:
+    # Validate skill schema if present
+    if skill_data.json_schema is not None:
+        import json
+        try:
+            schema = json.loads(skill_data.json_schema)
+        except (json.JSONDecodeError, ValueError) as e:
+            raise ConflictError(f"Skill schema is not valid JSON: {e}")
+        if not isinstance(schema, dict):
+            raise ConflictError("Skill schema must be a JSON object")
+        if "test_cases" in schema:
+            for tc in schema["test_cases"]:
+                if not isinstance(tc, dict):
+                    raise ConflictError("Each test case must be a JSON object")
+                if "input" not in tc:
+                    raise ConflictError("Each test case must have an 'input' field")
+                if "expected_output" not in tc:
+                    raise ConflictError("Each test case must have an 'expected_output' field")
+    
     existing = await session.execute(select(Skill).where(Skill.name == skill_data.name))
     if existing.scalar_one_or_none():
         raise ConflictError(f"Skill with name '{skill_data.name}' already exists")
@@ -72,6 +90,24 @@ async def list_skills(
 
 async def update_skill(session: AsyncSession, skill_id: int, skill_data: SkillUpdate) -> Skill:
     skill = await get_skill(session, skill_id)
+    
+    # Validate skill schema if being updated
+    if skill_data.json_schema is not None:
+        import json
+        try:
+            schema = json.loads(skill_data.json_schema)
+        except (json.JSONDecodeError, ValueError) as e:
+            raise ConflictError(f"Skill schema is not valid JSON: {e}")
+        if not isinstance(schema, dict):
+            raise ConflictError("Skill schema must be a JSON object")
+        if "test_cases" in schema:
+            for tc in schema["test_cases"]:
+                if not isinstance(tc, dict):
+                    raise ConflictError("Each test case must be a JSON object")
+                if "input" not in tc:
+                    raise ConflictError("Each test case must have an 'input' field")
+                if "expected_output" not in tc:
+                    raise ConflictError("Each test case must have an 'expected_output' field")
     
     update_data = skill_data.model_dump(exclude_unset=True, by_alias=True)
     for field, value in update_data.items():
