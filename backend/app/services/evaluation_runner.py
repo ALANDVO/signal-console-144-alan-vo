@@ -95,6 +95,8 @@ class EvaluationRunner:
                 error_message="Invalid skill schema JSON",
             )
 
+        test_cases = skill_schema.get("test_cases", [])
+
         if not test_cases:
             from app.services import update_evaluation_status
             await update_evaluation_status(
