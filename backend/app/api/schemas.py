@@ -1,6 +1,6 @@
 
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, validator
 from datetime import datetime
 
 
@@ -19,6 +19,40 @@ class SkillBase(BaseModel):
     is_active: bool = True
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @validator("json_schema", pre=True)
+    @classmethod
+    def validate_json_schema(cls, v: str) -> str:
+        """Validate that json_schema is valid JSON with the expected structure."""
+        import json
+        try:
+            schema = json.loads(v)
+        except (json.JSONDecodeError, ValueError) as e:
+            raise ValueError(f"Skill schema is not valid JSON: {e}")
+        
+        if not isinstance(schema, dict):
+            raise ValueError("Skill schema must be a JSON object")
+        
+        # Validate test_cases structure if present
+        test_cases = schema.get("test_cases")
+        if test_cases is not None:
+            if not isinstance(test_cases, list):
+                raise ValueError("Skill schema 'test_cases' must be an array")
+            
+            for i, tc in enumerate(test_cases):
+                if not isinstance(tc, dict):
+                    raise ValueError(f"Test case at index {i} must be an object")
+                if "input" not in tc:
+                    raise ValueError(f"Test case at index {i} must contain 'input' field")
+                if "expected_output" not in tc:
+                    raise ValueError(f"Test case at index {i} must contain 'expected_output' field")
+                if "evaluation_type" not in tc:
+                    raise ValueError(f"Test case at index {i} must contain 'evaluation_type' field")
+                if tc["evaluation_type"] not in ("exact_match", "regex", "similarity"):
+                    raise ValueError(
+                        f"Test case at index {i} has invalid evaluation_type: {tc['evaluation_type']}"
+                    )
+        return v
 
 
 class SkillCreate(SkillBase):
