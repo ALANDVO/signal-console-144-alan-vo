@@ -451,3 +451,141 @@ class TestAuditLogs:
         data = response.json()
         assert "items" in data
         assert "total" in data
+class TestSkillModels:
+    """Pydantic model validation tests for Skill schema."""
+    
+    async def test_skill_json_schema_valid(self):
+        """Test that valid JSON schema passes Pydantic validation."""
+        from app.api.schemas import SkillBase
+        import json
+        
+        schema = SkillBase(
+            name="valid-skill",
+            display_name="Valid Skill",
+            description="A valid skill",
+            category="evaluation",
+            json_schema=json.dumps({
+                "test_cases": [
+                    {"input": "What is 2+2?", "expected_output": "4", "evaluation_type": "exact_match"}
+                ]
+            }),
+        )
+        assert schema.json_schema is not None
+        data = json.loads(schema.json_schema)
+        assert "test_cases" in data
+    
+    async def test_skill_json_schema_invalid_json(self):
+        """Test that invalid JSON schema fails Pydantic validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="Skill schema is not valid JSON"):
+            SkillBase(
+                name="invalid-skill",
+                display_name="Invalid Skill",
+                description="A skill with bad JSON schema",
+                category="evaluation",
+                json_schema="{invalid json",
+            )
+    
+    async def test_skill_json_schema_missing_input(self):
+        """Test that schema missing 'input' field fails validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="must contain 'input' field"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill missing input",
+                category="evaluation",
+                json_schema=json.dumps({
+                    "test_cases": [
+                        {"expected_output": "4", "evaluation_type": "exact_match"}
+                    ]
+                }),
+            )
+    
+    async def test_skill_json_schema_missing_expected_output(self):
+        """Test that schema missing 'expected_output' field fails validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="must contain 'expected_output' field"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill missing expected_output",
+                category="evaluation",
+                json_schema=json.dumps({
+                    "test_cases": [
+                        {"input": "what is 2+2?", "evaluation_type": "exact_match"}
+                    ]
+                }),
+            )
+    
+    async def test_skill_json_schema_missing_evaluation_type(self):
+        """Test that schema missing 'evaluation_type' field fails validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="must contain 'evaluation_type' field"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill missing evaluation_type",
+                category="evaluation",
+                json_schema=json.dumps({
+                    "test_cases": [
+                        {"input": "what is 2+2?", "expected_output": "4"}
+                    ]
+                }),
+            )
+    
+    async def test_skill_json_schema_invalid_evaluation_type(self):
+        """Test that schema with invalid evaluation_type fails validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="invalid evaluation_type"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill with invalid evaluation type",
+                category="evaluation",
+                json_schema=json.dumps({
+                    "test_cases": [
+                        {"input": "what is 2+2?", "expected_output": "4", "evaluation_type": "invalid_type"}
+                    ]
+                }),
+            )
+    
+    async def test_skill_json_schema_not_dict(self):
+        """Test that non-object schema fails validation."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="Skill schema must be a JSON object"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill with non-object schema",
+                category="evaluation",
+                json_schema=json.dumps([1, 2, 3]),
+            )
+    
+    async def test_skill_json_schema_array_test_cases_invalid(self):
+        """Test that test_cases must be an array."""
+        from app.api.schemas import SkillBase
+        import pytest
+        
+        with pytest.raises(ValueError, match="must be an array"):
+            SkillBase(
+                name="bad-skill",
+                display_name="Bad Skill",
+                description="A skill with array test_cases as string",
+                category="evaluation",
+                json_schema=json.dumps({
+                    "test_cases": "not an array"
+                }),
+            )
